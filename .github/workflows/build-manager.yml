@@ -267,6 +267,7 @@ jobs:
           cp -f "$RISCV64_KSUD" target/riscv64-linux-android/release/ksud
 
       - name: Prepare signing inputs
+        if: github.event_name == 'pull_request' || secrets.KEYSTORE != ''
         env:
           PR_KEYSTORE: ${{ needs.prepare.outputs.keystore }}
           PR_KEYSTORE_PASSWORD: ${{ needs.prepare.outputs.keystore_password }}
@@ -283,7 +284,6 @@ jobs:
             echo "SIGN_KEYSTORE_PASSWORD=$PR_KEYSTORE_PASSWORD" >> $GITHUB_ENV
             echo "SIGN_KEY_PASSWORD=$PR_KEY_PASSWORD" >> $GITHUB_ENV
           else
-            test -n "$PROD_KEYSTORE"
             echo "$PROD_KEYSTORE" | base64 -d > key.jks
             echo "SIGN_KEYSTORE_FILE=key.jks" >> $GITHUB_ENV
             echo "SIGN_KEY_ALIAS=$PROD_KEY_ALIAS" >> $GITHUB_ENV
@@ -292,6 +292,7 @@ jobs:
           fi
 
       - name: Repack and resign
+        if: github.event_name == 'pull_request' || secrets.KEYSTORE != ''
         run: |
           python3 repack_apk_multi.py repack \
             -b ${{ matrix.build_type }} \
@@ -306,12 +307,22 @@ jobs:
             -S "$SIGN_KEY_PASSWORD" \
             --strip
 
+      - name: Upload unsigned APK (no keystore)
+        if: github.event_name != 'pull_request' && secrets.KEYSTORE == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: Manager-${{ matrix.build_type }}
+          path: |
+            manager/app/build/outputs/apk/release/*.apk
+            manager/app/build/outputs/apk/debug/*.apk
+
       - name: Delete gradle build
         uses: GeekyEggo/delete-artifact@v6
         with:
           name: Manager-gradle-${{ matrix.build_type }}
         
       - name: Upload build artifact
+        if: github.event_name == 'pull_request' || secrets.KEYSTORE != ''
         uses: actions/upload-artifact@v7
         with:
           name: Manager-${{ matrix.build_type }}
